@@ -1,0 +1,12 @@
+{
+  "name": "floppydata",
+  "owner": { "name": "FloppyData" },
+  "description": "FloppyData skills for AI agents.",
+  "plugins": [
+    {
+      "name": "floppydata-proxy-check",
+      "source": "./",
+      "description": "Finds why a FloppyData proxy does not work by testing it from your machine, then gives the fix and a report for support."
+    }
+  ]
+}
