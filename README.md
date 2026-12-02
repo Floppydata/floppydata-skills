@@ -89,5 +89,7 @@ This repository is published from the FloppyData monorepo folder
 - Keep `VERSION` in the script, `package.json` and `.claude-plugin/plugin.json`
   equal (a test checks it). Claude Code users get updates only when the version
   changes.
+- Live run on the real gateway (spends a few hundred KB):
+  `FLOPPYDATA_PROXY='<working string>' python3 tests/live_check.py`.
 - Tests: `pnpm -F @fd/proxy-check-skill test` (unit tests, a fake local gateway
   and the plugin manifests).

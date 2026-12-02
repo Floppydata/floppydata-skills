@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.1'
+VERSION = '0.1.2'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
@@ -885,11 +885,18 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
         if error in ('silent', 'reset', 'closed', 'tls_error', 'tls_verify', 'network'):
             check = api.get('check') or {}
             if working or check.get('ok'):
-                fix = 'A VPN, antivirus, firewall or corporate network on your machine stops the proxy. Turn it off and check again.'
+                # Many users cannot turn their VPN off, so the working port
+                # and a VPN exclusion come before "turn it off".
+                fix = 'A VPN, antivirus, firewall or corporate network on your machine stops the proxy.'
                 extra = {}
                 if working:
-                    fix += f' Or use {working[0]} on port {PROTOCOL_PORTS[working[0]]}: {_switch_to(proxy, working[0])}'
+                    port = PROTOCOL_PORTS[working[0]]
+                    fix = (f'Port {PROTOCOL_PORTS.get(proxy.protocol, proxy.port)} is stopped on your machine, '
+                           f'port {port} ({working[0]}) works: {_switch_to(proxy, working[0])} . '
+                           'It is usually a VPN, antivirus or firewall.')
                     extra['fixed'] = _switch_to(proxy, working[0])
+                fix += (f' To keep your current string, add {GATEWAY_HOST} to the exclusions of your VPN '
+                        '(split tunneling) or antivirus, or turn them off for a moment.')
                 return _verdict('blocked_on_machine', 'Something on your machine blocks the proxy', fix, **extra)
             if check:
                 return _verdict(
@@ -897,8 +904,9 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
                     'The problem is likely on our side. Send the report below to support.')
             return _verdict(
                 'proxy_down', "The proxy doesn't answer",
-                'Turn off any VPN or antivirus and check again. If it still fails, send the '
-                'report below to support, or run the check with your API key.')
+                f'If you use a VPN or antivirus, add {GATEWAY_HOST} to its exclusions (split '
+                'tunneling) or turn it off for a moment, and check again. If it still fails, '
+                'send the report below to support, or run the check with your API key.')
         if status:
             return _verdict('gateway_error', f'The proxy answered with error {status}',
                             'Send the report below to support.')

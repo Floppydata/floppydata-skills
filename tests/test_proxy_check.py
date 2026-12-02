@@ -238,6 +238,8 @@ class Verdicts(unittest.TestCase):
         )
         self.assertEqual(v['id'], 'blocked_on_machine')
         self.assertIn('10800', v['fix'])
+        self.assertIn('exclusions', v['fix'])
+        self.assertIn('10800', v['fixed'])
 
     def test_failure_on_our_side(self):
         silent = {'ok': False, 'status': None, 'error': 'silent'}
