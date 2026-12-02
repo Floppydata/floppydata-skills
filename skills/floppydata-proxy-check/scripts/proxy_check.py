@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.2'
+VERSION = '0.1.3'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
@@ -911,6 +911,19 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
             return _verdict('gateway_error', f'The proxy answered with error {status}',
                             'Send the report below to support.')
         return _verdict('proxy_down', "The proxy doesn't answer", 'Send the report below to support.')
+
+    # The gateway lets some broken strings through (checked live): it seems
+    # to skip a setting it cannot read, so the IP may not be what was asked.
+    misread = [issue for issue in issues if issue['kind'] in ('param', 'value', 'key')]
+    if misread:
+        return _verdict(
+            'string_fix', fix_title(misread),
+            'The proxy works, but the gateway seems to skip the part it cannot read, so you '
+            'may not get the IP type, country or session you asked for. Use the fixed string.',
+            fixed=format_proxy(fix_proxy(proxy)), issues=issues, notes=notes)
+    if any(issue['kind'] == 'prefix' for issue in issues):
+        notes.append('Your username does not start with "user-". The gateway accepts it, '
+                     'but the Proxies page writes it as user-<login>-…; keep that form to be safe.')
 
     asked = (username_param(proxy.username.lower(), 'country') or '').lower()
     exit_info = results.get('exit') or {}

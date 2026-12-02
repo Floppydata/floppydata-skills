@@ -48,7 +48,7 @@ def cases(base, api_key):
     yield 'socks5 10800', https._replace(protocol='socks5', port=10800), {'ok', 'blocked_on_machine'}, {}
     yield 'wrong password', https._replace(password=https.password[:-1] + ('x' if https.password[-1] != 'x' else 'y')), {'wrong_credentials'}, {}
     yield 'typo: type-residental', https._replace(username=user.replace('type-residential', 'type-residental').replace('type-mobile', 'type-mobil')), {'string_fix'}, {}
-    yield 'no "user-" prefix', https._replace(username=f'{login}-{rest}'), {'string_fix'}, {}
+    yield 'no "user-" prefix (the gateway accepts it)', https._replace(username=f'{login}-{rest}'), {'ok'}, {}
     yield 'wrong port 8080', https._replace(port=8080), {'string_fix'}, {}
     yield 'country-usa', https._replace(username=f'user-{login}-type-residential-country-usa'), {'string_fix'}, {}
     yield 'foreign host (must not get the password)', https._replace(host='proxy.example.com'), {'string_fix'}, {}

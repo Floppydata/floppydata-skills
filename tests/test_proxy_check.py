@@ -214,6 +214,25 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(v['id'], 'string_fix')
         self.assertIn('type-residential', v['fixed'])
 
+    def test_a_typo_the_gateway_lets_through_is_still_flagged(self):
+        # Live: the gateway accepts type-residental and country-usa and
+        # likely ignores them, so the IP may not be what was asked for.
+        for username, fixed in [
+            ('user-abc123-type-residental-country-us', 'type-residential'),
+            ('user-abc123-type-residential-country-usa', 'country-us'),
+        ]:
+            v = pc.classify(proxy(f'http://{username}:pw@geo.g-w.info:10080'), results())
+            self.assertEqual(v['id'], 'string_fix', username)
+            self.assertIn('works', v['fix'])
+            self.assertIn(fixed, v['fixed'])
+
+    def test_a_missing_user_prefix_the_gateway_lets_through_is_a_note(self):
+        v = pc.classify(
+            proxy('http://abc123-type-residential-country-us:pw@geo.g-w.info:10080'), results()
+        )
+        self.assertEqual(v['id'], 'ok')
+        self.assertIn('user-', v['notes'][0])
+
     def test_zero_balance_with_an_api_key(self):
         refused = {'ok': False, 'status': 407, 'error': None}
         self.assertEqual(
