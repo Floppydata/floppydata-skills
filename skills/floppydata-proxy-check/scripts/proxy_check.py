@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
@@ -705,8 +705,10 @@ def run_checks(
                 progress(f'Connecting over {p} ({candidate.port})')
                 result = probe(candidate, probe_host, 443, timeout, meter, path=probe_path)
                 exit_info = _exit_from(result)
-                if result['ok'] and result['response']['status'] != 200:
-                    result['note'] = f"echo answered {result['response']['status']}"
+                # A tunnel-only probe (echo down) has no response to look at.
+                echo_status = (result.get('response') or {}).get('status')
+                if result['ok'] and echo_status not in (None, 200):
+                    result['note'] = f'echo answered {echo_status}'
                 result.pop('response', None)
                 results['probes'][p] = result
                 if exit_info and (results['exit'] is None or p == proxy.protocol):

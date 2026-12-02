@@ -1,6 +1,6 @@
 {
   "name": "floppydata-proxy-check",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Finds why a FloppyData proxy does not work by testing it from your machine, then gives the fix and a report for support.",
   "author": { "name": "FloppyData" },
   "homepage": "https://floppydata.com",

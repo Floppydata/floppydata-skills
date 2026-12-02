@@ -336,6 +336,9 @@ class FakeGateway:
                 conn.close()
             elif self.behaviour == 'silent':
                 threading.Timer(5, conn.close).start()
+            elif self.behaviour == 'connect_ok':
+                conn.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
+                conn.close()
             elif self.behaviour == 'socks_reject':
                 conn.sendall(b'\x05\x02')
                 conn.recv(4096)
@@ -422,3 +425,25 @@ class Packaging(unittest.TestCase):
         head = text.split('---')[1]
         self.assertIn('name: floppydata-proxy-check', head)
         self.assertIn('description: ', head)
+
+
+class RunWithoutEcho(unittest.TestCase):
+    """Our echo is down: the proxy is still checked on the tunnel alone."""
+
+    def test_a_working_proxy_is_still_checked(self):
+        gw = FakeGateway('connect_ok')
+        real_tcp = pc.tcp_check
+        originals = (pc.direct_get, pc.tcp_check)
+        pc.direct_get = lambda url, timeout, cap=65536: {'ok': False, 'error': 'refused'}
+        pc.tcp_check = lambda host, port, timeout: (
+            {'open': True, 'ms': 1} if host == '1.1.1.1' else real_tcp(host, port, timeout)
+        )
+        try:
+            p = pc.Proxy('http', '127.0.0.1', gw.port, 'plainuser', 'pw')
+            run = pc.run_checks(p, timeout=1.0, echo_url='https://echo.invalid/')
+        finally:
+            pc.direct_get, pc.tcp_check = originals
+            gw.close()
+        self.assertEqual(run['verdict']['id'], 'ok')
+        self.assertIn('exit IP', run['verdict']['notes'][0])
+        pc.render_report(run)
