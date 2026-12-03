@@ -84,8 +84,8 @@ This repository is published from the FloppyData monorepo folder
   `packages/frontend/src/features/troubleshoot/diagnosis.ts` and
   `packages/common/src/biz/rotationCheck/parseProxyString.ts`. Change both
   together.
-- The exit IP comes from our echo Worker, `packages/ip-echo`. Until it is
-  deployed, try the script with `--echo-url https://ipinfo.io/json`.
+- The exit IP comes from our echo Worker, `packages/ip-echo`
+  (https://fd-ip-echo.floppydata.workers.dev/).
 - Keep `VERSION` in the script, `package.json` and `.claude-plugin/plugin.json`
   equal (a test checks it). Claude Code users get updates only when the version
   changes.

@@ -22,8 +22,7 @@ sys.path.insert(
 
 import proxy_check as pc  # noqa: E402
 
-# Until fd-ip-echo is deployed the exit IP comes from ipinfo.io.
-ECHO_URL = os.environ.get('ECHO_URL', 'https://ipinfo.io/json')
+ECHO_URL = os.environ.get('ECHO_URL', pc.ECHO_URL)
 API_HOST = pc.API_URL.split('//')[1]
 
 contacted = []
