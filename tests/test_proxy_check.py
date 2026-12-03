@@ -249,6 +249,22 @@ class Verdicts(unittest.TestCase):
             'no_traffic',
         )
 
+    def test_no_traffic_leads_to_buying(self):
+        # Live: a new account with no traffic gets 402 on CONNECT.
+        v = pc.classify(proxy(), results(probes={'http': {'ok': False, 'status': 402, 'error': None}}))
+        self.assertEqual(v['action'], {'label': 'Buy traffic', 'url': 'https://app.floppydata.com/proxies/buy'})
+        self.assertNotIn('support', v['fix'])
+        run = {'run_id': 'r4', 'proxy': proxy(), 'results': results(), 'verdict': v, 'traffic_bytes': 0}
+        self.assertIn('Buy traffic: https://app.floppydata.com/proxies/buy', pc.render_report(run))
+
+    def test_socks_refusal_in_words(self):
+        r = results(probes={'http': ok_probe(), 'https': ok_probe(),
+                            'socks5': {'ok': False, 'status': None, 'error': 'socks_5', 'ms': {}}})
+        run = {'run_id': 'r5', 'proxy': proxy(), 'results': r, 'verdict': pc.classify(proxy(), r), 'traffic_bytes': 0}
+        report = pc.render_report(run)
+        self.assertIn('Port 10800: the proxy refused the connection', report)
+        self.assertIn('socks5/10800: SOCKS5 reply 5 (connection refused)', report)
+
     def test_something_on_the_machine_swallows_http(self):
         silent = {'ok': False, 'status': None, 'error': 'silent'}
         v = pc.classify(

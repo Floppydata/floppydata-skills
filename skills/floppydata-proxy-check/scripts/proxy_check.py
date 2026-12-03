@@ -34,12 +34,13 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.5'
+VERSION = '0.1.6'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
 ECHO_URL = 'https://fd-ip-echo.floppydata.workers.dev/'
 API_URL = 'https://api.floppydata.net'
+BUY_URL = 'https://app.floppydata.com/proxies/buy'
 BUDGET_BYTES = 1_000_000
 SLOW_MS = 3000
 HIDDEN = '••••••'
@@ -862,8 +863,11 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
         blocked_note = (f' Also, something on your machine stops port {swallowed}: '
                         'check your VPN or antivirus.') if swallowed else ''
         if status == 402 or (api.get('balance_bytes') == 0 and (status == 407 or error == 'rejected')):
+            # Same words and button as the dashboard's no-traffic card.
             return _verdict('no_traffic', 'Your account is out of traffic',
-                            'Top up the balance on the dashboard, then try again.' + blocked_note)
+                            'The proxy refuses connections because there is no traffic left on '
+                            'the balance. Top up, and the same string works again.' + blocked_note,
+                            action={'label': 'Buy traffic', 'url': BUY_URL})
         if any(issue['kind'] in BLOCKING_ISSUES for issue in issues):
             return _verdict('string_fix', fix_title(issues), 'Use the fixed string.',
                             fixed=format_proxy(fix_proxy(proxy)), issues=issues)
@@ -1033,6 +1037,8 @@ def _probe_words(result: Dict[str, Any]) -> str:
         return 'the account is out of traffic'
     if status:
         return 'the proxy answered with an error'
+    if (error or '').startswith('socks_'):
+        return 'the proxy refused the connection'
     return {
         'silent': 'connects, but no answer — a VPN or antivirus is likely in the way',
         'reset': 'the connection is cut — a VPN or antivirus is likely in the way',
@@ -1049,6 +1055,10 @@ def _probe_code(result: Dict[str, Any]) -> str:
         return f"connected in {result['ms'].get('total', '?')} ms"
     if result.get('status'):
         return f"HTTP {result['status']}"
+    error = result.get('error') or ''
+    if error.startswith('socks_') and error[6:].isdigit():
+        code = int(error[6:])
+        return f'SOCKS5 reply {code} ({SOCKS_REPLIES.get(code, "unknown")})'
     return {
         'silent': 'connected, no answer (timeout)', 'rejected': 'SOCKS5 login rejected',
         'refused': 'connection refused', 'tcp_timeout': 'no TCP connection (timeout)',
@@ -1222,6 +1232,8 @@ def render_report(run: Dict[str, Any]) -> str:
         out.append(f"Fixed string: {verdict['fixed']} (put your password in place of {HIDDEN})")
     for note in verdict.get('notes') or []:
         out.append(f'Note: {note}')
+    if verdict.get('action'):
+        out.append(f"{verdict['action']['label']}: {verdict['action']['url']}")
     out += ['', 'What we checked:'] + _human_lines(run)
     out += ['', f"Proxy: {format_proxy(run['proxy'])}", '', '— Technical details for support —']
     out += _technical_lines(run)

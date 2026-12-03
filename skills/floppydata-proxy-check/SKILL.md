@@ -43,6 +43,10 @@ From the JSON, use `verdict.title`, `verdict.fix` and, when present,
 `verdict.fixed` (the corrected string, password hidden as `••••••`).
 
 - Lead with the verdict title, then the fix in one or two plain sentences.
+- If the verdict has an `action` (for `no_traffic`: Buy traffic), put it right
+  after the title as a bold link, for example
+  **[Buy traffic →](https://app.floppydata.com/proxies/buy)**. That is the whole
+  answer: no report, no technical details.
 - Mention `verdict.notes` when they relate to the user's problem (for example a
   country note when they complain about the country).
 - If there is a `fixed` string, show it and tell the user to put their own
@@ -58,6 +62,11 @@ From the JSON, use `verdict.title`, `verdict.fix` and, when present,
   before you dig further, so the report covers it.
 
 ## The report for support
+
+Give the report only for the verdicts above that need support, or when the user
+asks for it. Do not offer it when the user can fix the problem alone
+(`no_traffic`, `wrong_credentials`, `string_fix`, `port_blocked`,
+`blocked_on_machine`, `ok`).
 
 Support reads reports in one format, so always give the `report` text from the
 JSON exactly as it is, in a code block. Do not rewrite, shorten or translate it,
