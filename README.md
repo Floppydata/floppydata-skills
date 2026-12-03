@@ -13,11 +13,17 @@ Works with Claude Code, Codex, Cursor, Gemini CLI and other agents that read
 
 ## Install
 
-Any agent, with the [skills CLI](https://github.com/vercel-labs/skills):
+The easiest way: paste the text from [PROMPT.md](PROMPT.md) into your AI
+assistant. It installs the skill and checks your proxy in one go.
+
+Or install it yourself with the [skills CLI](https://github.com/vercel-labs/skills)
+(needs Node.js). It installs into every agent it finds on your computer:
 
 ```bash
-npx skills add Floppydata/floppydata-skills
+npx skills add Floppydata/floppydata-skills -g -y
 ```
+
+Update later with `npx skills update`.
 
 Claude Code:
 
@@ -28,8 +34,6 @@ Claude Code:
 
 By hand: copy `skills/floppydata-proxy-check` into your agent's skills folder
 (for Claude Code, `~/.claude/skills/`).
-
-No skills support, or a plain chat? Paste the text from [PROMPT.md](PROMPT.md).
 
 ## Use
 
