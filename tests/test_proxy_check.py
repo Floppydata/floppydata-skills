@@ -309,6 +309,30 @@ class Verdicts(unittest.TestCase):
             'site_refuses',
         )
 
+    def test_gateway_refuses_one_website(self):
+        # Live: CONNECT to paypal.com answered 424 while other sites worked.
+        v = pc.classify(
+            proxy(),
+            results(site={
+                'url': 'https://www.paypal.com/',
+                'direct': {'ok': True, 'status': 200},
+                'proxy': {'ok': False, 'status': 424, 'error': None, 'blocked': False},
+            }),
+        )
+        self.assertEqual(v['id'], 'site_blocked_by_proxy')
+        self.assertIn('www.paypal.com', v['title'])
+
+    def test_website_fails_through_the_proxy_for_another_reason(self):
+        v = pc.classify(
+            proxy(),
+            results(site={
+                'url': 'https://shop.example/',
+                'direct': {'ok': True, 'status': 200},
+                'proxy': {'ok': False, 'status': None, 'error': 'silent', 'blocked': False},
+            }),
+        )
+        self.assertEqual(v['id'], 'site_fails')
+
     def test_slow_route(self):
         v = pc.classify(
             proxy(), results(latency={'http': 4200, 'https': 900, 'socks5': 4100})
@@ -332,6 +356,15 @@ class Report(unittest.TestCase):
         self.assertNotIn('fdk_secret_key_123', text)
         self.assertIn('user-abc123-type-residential-country-us', text)
         json.loads(pc.render_json(run))
+
+    def test_a_short_password_does_not_garble_the_text(self):
+        p = pc.Proxy('https', 'geo.g-w.info', 10443, 'user-a-type-mobile', 'x')
+        run = {'run_id': 'r3', 'proxy': p, 'results': results(),
+               'verdict': pc.classify(p, results()), 'traffic_bytes': 0}
+        report = pc.render_report(run)
+        self.assertIn('proxy', report)
+        self.assertNotIn('pro••••••y', report)
+        self.assertIn('user-a-type-mobile:••••••@', report)
 
     def test_reads_like_a_person_wrote_it(self):
         # The live case: a VPN swallows 10080, the other ports refuse the login.

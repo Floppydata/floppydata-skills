@@ -27,5 +27,6 @@ FloppyData proxy check.
    string, show it and tell me to put my password where `••••••` is. Never
    repeat my password or API key.
 4. If the verdict says to contact support, give me the whole report from the
-   output (it starts with "FloppyData proxy check on the customer's computer")
-   to send in the dashboard chat.
+   output exactly as it is (it starts with "FloppyData proxy check on the
+   customer's computer") to send in the dashboard chat. Do not write your own
+   report; add anything extra you found below it under "Agent notes:".

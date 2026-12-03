@@ -53,6 +53,7 @@ def cases(base, api_key):
     yield 'country-usa', https._replace(username=f'user-{login}-type-residential-country-usa'), {'string_fix'}, {}
     yield 'foreign host (must not get the password)', https._replace(host='proxy.example.com'), {'string_fix'}, {}
     yield 'website amazon.com', https, {'ok', 'site_refuses'}, {'site': 'https://www.amazon.com/'}
+    yield 'website paypal.com (the gateway refuses it)', https, {'site_blocked_by_proxy', 'ok'}, {'site': 'https://www.paypal.com/'}
     if api_key:
         yield 'API: works', https, {'ok'}, {'api_key': api_key}
         yield 'API: wrong password', https._replace(password=https.password[:-1] + 'x'), {'wrong_credentials', 'no_traffic'}, {'api_key': api_key}
@@ -67,7 +68,7 @@ def main():
     api_key = os.environ.get('FLOPPYDATA_API_KEY')
     secrets = [s for s in (base.password, api_key) if s]
     allowed = {pc.GATEWAY_HOST, API_HOST, '1.1.1.1', 'www.cloudflare.com',
-               ECHO_URL.split('//')[1].split('/')[0], 'www.amazon.com', '127.0.0.1'}
+               ECHO_URL.split('//')[1].split('/')[0], 'www.amazon.com', 'www.paypal.com', '127.0.0.1'}
     failed = 0
 
     unreadable = pc.parse_proxy_string('geo.g-w.info:10443') is None

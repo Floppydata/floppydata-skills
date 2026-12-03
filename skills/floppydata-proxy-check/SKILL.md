@@ -50,10 +50,27 @@ From the JSON, use `verdict.title`, `verdict.fix` and, when present,
 - If the user asked you to fix their setup and you can see where the proxy is
   configured (a config file, environment variable, script), offer the change;
   make it only after they agree.
-- For `proxy_down`, `gateway_error`, `sticky_changed`, `wrong_country` (when the
-  site shows the wrong country too) or anything you cannot explain, give the user
-  the `report` text and say: "Send this to FloppyData support in the dashboard
-  chat." The report has no password or API key.
+- For `proxy_down`, `gateway_error`, `sticky_changed`, `site_blocked_by_proxy`,
+  `site_fails`, `wrong_country` (when the site shows the wrong country too) or
+  anything you cannot explain, give the user the report and say: "Send this to
+  FloppyData support in the dashboard chat."
+- If the problem is a specific website, run the script with `--site` for it
+  before you dig further, so the report covers it.
+
+## The report for support
+
+Support reads reports in one format, so always give the `report` text from the
+JSON exactly as it is, in a code block. Do not rewrite, shorten or translate it,
+and do not write your own report instead. It never contains the password or the
+API key.
+
+If you found more than the script did (for example, by trying other websites),
+add it after the report under one heading, in plain English and without secrets:
+
+```text
+Agent notes:
+- paypal.com and www.paypal.com refused (424); stripe.com and example.com open.
+```
 
 What each verdict means and how to explain it: [references/verdicts.md](references/verdicts.md).
 

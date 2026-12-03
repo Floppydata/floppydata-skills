@@ -21,6 +21,7 @@ import json
 import os
 import platform
 import random
+import re
 import socket
 import ssl
 import statistics
@@ -33,7 +34,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.4'
+VERSION = '0.1.5'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
@@ -780,7 +781,9 @@ def run_checks(
                             parts.port or (443 if use_tls else 80), timeout, meter,
                             path=path, use_tls=use_tls, cap=65536)
                 response = via.pop('response', None)
-                via_status = response['status'] if response else None
+                # No response: the gateway refused the tunnel; keep its answer.
+                via_status = response['status'] if response else (
+                    via['status'] if via['status'] != 200 else None)
                 results['site'] = {
                     'url': site,
                     'direct': {'ok': direct['ok'], 'status': direct.get('status'),
@@ -961,6 +964,22 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
         if not via.get('ok') and not direct.get('ok'):
             return _verdict('site_down', "The website doesn't open even without the proxy",
                             'The website itself is down or blocks your network.', notes=notes)
+        host = urlsplit(site.get('url') or '').hostname or site.get('url')
+        if not via.get('ok') and via.get('status') in (403, 424):
+            # Checked live: the gateway answers 424 (once 403) for paypal.com
+            # while other sites open. The dashboard reads 424 the same way.
+            return _verdict(
+                'site_blocked_by_proxy', f"The proxy doesn't connect to {host}",
+                f"The proxy works, but it refuses to connect to {host} (it answered "
+                f"{via['status']}): the website may be restricted on FloppyData proxies, or "
+                'this location is unavailable for it. Send this report to FloppyData support.',
+                notes=notes)
+        if not via.get('ok'):
+            return _verdict(
+                'site_fails', f"{host} doesn't open through the proxy",
+                f'{host} opens directly and other websites work through the proxy, but this one '
+                'does not. Try again with a new session id; if it repeats, send this report to '
+                'FloppyData support.', notes=notes)
 
     latency = results.get('latency') or {}
     mine = latency.get(proxy.protocol)
@@ -986,9 +1005,16 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _mask(text: str, run: Dict[str, Any]) -> str:
+    """Second line of defence: the output never prints secrets on purpose.
+    A short secret is masked only as a whole word, so masking it does not
+    garble ordinary words that contain it."""
     for secret in (run['proxy'].password, run.get('api_key')):
-        if secret:
+        if not secret:
+            continue
+        if len(secret) >= 8:
             text = text.replace(secret, HIDDEN)
+        else:
+            text = re.sub(rf'(?<![\w-]){re.escape(secret)}(?![\w-])', HIDDEN, text)
     return text
 
 
@@ -1110,6 +1136,8 @@ def _human_lines(run: Dict[str, Any]) -> List[str]:
             bad(f'{host} opens directly, but blocks the proxy')
         elif not direct.get('ok'):
             bad(f"{host} doesn't open, even without the proxy")
+        elif via.get('status') in (403, 424):
+            bad(f'{host}: the proxy refuses to connect to it')
         else:
             bad(f"{host} doesn't open through the proxy")
 
