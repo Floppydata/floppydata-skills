@@ -333,6 +333,59 @@ class Report(unittest.TestCase):
         self.assertIn('user-abc123-type-residential-country-us', text)
         json.loads(pc.render_json(run))
 
+    def test_reads_like_a_person_wrote_it(self):
+        # The live case: a VPN swallows 10080, the other ports refuse the login.
+        r = results(
+            probes={
+                'http': {'ok': False, 'status': None, 'error': 'silent', 'ms': {'tcp': 2}},
+                'https': {'ok': False, 'status': 407, 'error': None, 'ms': {'tcp': 4}},
+                'socks5': {'ok': False, 'status': None, 'error': 'rejected', 'ms': {'tcp': 2}},
+            },
+            exit=None,
+            latency={},
+        )
+        run = {
+            'run_id': 'ub7ebvvf6t',
+            'started': '2026-12-03T08:51:10+00:00',
+            'proxy': proxy(),
+            'results': r,
+            'verdict': pc.classify(proxy(), r),
+            'traffic_bytes': 5000,
+        }
+        report = pc.render_report(run)
+        human, technical = report.split('Technical details for support')
+        self.assertTrue(report.startswith(
+            "FloppyData proxy check on the customer's computer\n3 Dec 2026, 08:51 UTC"))
+        self.assertIn('Result: The proxy refused your login or password', human)
+        self.assertIn('✓ Internet works', human)
+        self.assertIn('✓ The proxy server is reachable, all three ports are open', human)
+        self.assertIn('✗ Port 10080: connects, but no answer', human)
+        self.assertIn('✗ Ports 10443 and 10800: the proxy refused the login or password', human)
+        self.assertNotIn('407', human)
+        self.assertIn('Check ID: ub7ebvvf6t', technical)
+        self.assertIn('https/10443: HTTP 407', technical)
+        self.assertIn('socks5/10800: SOCKS5 login rejected', technical)
+
+    def test_a_working_proxy_lists_what_was_found(self):
+        r = results(
+            sticky={'ips': ['198.51.100.4', '198.51.100.4']},
+            site={
+                'url': 'https://www.amazon.com/',
+                'direct': {'ok': True, 'status': 200},
+                'proxy': {'ok': True, 'status': 200, 'blocked': False},
+            },
+            latency={'http': 2100, 'https': 2200, 'socks5': 2150},
+            api={'balance_bytes': 47_700_000_000, 'check': {'ok': True, 'country': 'US'}, 'error': None},
+        )
+        run = {'run_id': 'r2', 'proxy': proxy(), 'results': r,
+               'verdict': pc.classify(proxy(), r), 'traffic_bytes': 60000}
+        human = pc.render_report(run).split('Technical details for support')[0]
+        self.assertIn('✓ Exit IP 198.51.100.4: US, Austin', human)
+        self.assertIn('✓ The sticky session kept the same IP', human)
+        self.assertIn('✓ www.amazon.com opens directly and through the proxy', human)
+        self.assertIn('✓ Response time: about 2.1 seconds', human)
+        self.assertIn('✓ Account: 47.7 GB of traffic left', human)
+
 
 class FakeGateway:
     """A local server that plays one gateway behaviour."""

@@ -26,5 +26,6 @@ FloppyData proxy check.
 3. Tell me the verdict title and the fix in plain words. If there is a fixed
    string, show it and tell me to put my password where `••••••` is. Never
    repeat my password or API key.
-4. If the verdict says to contact support, give me the "Report for FloppyData
-   support" part of the output to send in the dashboard chat.
+4. If the verdict says to contact support, give me the whole report from the
+   output (it starts with "FloppyData proxy check on the customer's computer")
+   to send in the dashboard chat.

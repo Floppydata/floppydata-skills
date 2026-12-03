@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-VERSION = '0.1.3'
+VERSION = '0.1.4'
 GATEWAY_HOST = 'geo.g-w.info'
 PROTOCOL_PORTS = {'http': 10080, 'https': 10443, 'socks5': 10800}
 PROTOCOLS = ['http', 'https', 'socks5']
@@ -901,16 +901,16 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
             if check:
                 return _verdict(
                     'proxy_down', "We can't connect through this proxy either",
-                    'The problem is likely on our side. Send the report below to support.')
+                    'The problem is likely on our side. Send this report to FloppyData support.')
             return _verdict(
                 'proxy_down', "The proxy doesn't answer",
                 f'If you use a VPN or antivirus, add {GATEWAY_HOST} to its exclusions (split '
                 'tunneling) or turn it off for a moment, and check again. If it still fails, '
-                'send the report below to support, or run the check with your API key.')
+                'send this report to FloppyData support, or run the check with your API key.')
         if status:
             return _verdict('gateway_error', f'The proxy answered with error {status}',
-                            'Send the report below to support.')
-        return _verdict('proxy_down', "The proxy doesn't answer", 'Send the report below to support.')
+                            'Send this report to FloppyData support.')
+        return _verdict('proxy_down', "The proxy doesn't answer", 'Send this report to FloppyData support.')
 
     # The gateway lets some broken strings through (checked live): it seems
     # to skip a setting it cannot read, so the IP may not be what was asked.
@@ -935,7 +935,7 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
             return _verdict(
                 'wrong_country', 'The exit IP is in another country',
                 f"You asked for {asked.upper()}, but the exit IP {exit_info.get('ip')} is in "
-                f"{ours.upper()} by our data too. Send the report below to support.")
+                f"{ours.upper()} by our data too. Send this report to FloppyData support.")
         if not ours:
             notes.append(
                 f"You asked for {asked.upper()}; one geo database places the exit IP "
@@ -948,7 +948,7 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
         return _verdict(
             'sticky_changed', 'The sticky session changed its IP',
             'The session lost its IP within seconds. Try a new session id; if it repeats, '
-            'send the report below to support.', notes=notes)
+            'send this report to FloppyData support.', notes=notes)
 
     site = results.get('site')
     if site:
@@ -973,7 +973,7 @@ def classify(proxy: Proxy, results: Dict[str, Any]) -> Dict[str, Any]:
                     f'{_switch_to(proxy, fastest)}')
             extra['fixed'] = _switch_to(proxy, fastest)
         else:
-            fix += ' Try a country closer to you, or send the report below to support.'
+            fix += ' Try a country closer to you, or send this report to FloppyData support.'
         return _verdict('slow', 'The proxy works but answers slowly', fix, notes=notes, **extra)
 
     return _verdict('ok', 'The proxy works from your machine',
@@ -992,93 +992,211 @@ def _mask(text: str, run: Dict[str, Any]) -> str:
     return text
 
 
-def _step_lines(run: Dict[str, Any]) -> List[str]:
-    r = run['results']
-    lines = []
+def _ports_phrase(ports: List[int]) -> str:
+    if len(ports) == 1:
+        return f'Port {ports[0]}'
+    return 'Ports ' + ', '.join(str(p) for p in ports[:-1]) + f' and {ports[-1]}'
 
-    def line(ok, text):
-        lines.append(f"  [{'ok' if ok else 'fail' if ok is False else '--'}] {text}")
+
+# What a failed connection means, in words. Codes go to the technical part.
+def _probe_words(result: Dict[str, Any]) -> str:
+    status, error = result.get('status'), result.get('error')
+    if status == 407 or error == 'rejected':
+        return 'the proxy refused the login or password'
+    if status == 402:
+        return 'the account is out of traffic'
+    if status:
+        return 'the proxy answered with an error'
+    return {
+        'silent': 'connects, but no answer — a VPN or antivirus is likely in the way',
+        'reset': 'the connection is cut — a VPN or antivirus is likely in the way',
+        'closed': 'the connection is cut — a VPN or antivirus is likely in the way',
+        'refused': 'closed on this network',
+        'tcp_timeout': 'closed on this network',
+        'tls_error': 'the secure connection fails',
+        'tls_verify': 'the secure connection fails',
+    }.get(error, 'does not work')
+
+
+def _probe_code(result: Dict[str, Any]) -> str:
+    if result.get('ok'):
+        return f"connected in {result['ms'].get('total', '?')} ms"
+    if result.get('status'):
+        return f"HTTP {result['status']}"
+    return {
+        'silent': 'connected, no answer (timeout)', 'rejected': 'SOCKS5 login rejected',
+        'refused': 'connection refused', 'tcp_timeout': 'no TCP connection (timeout)',
+    }.get(result.get('error'), str(result.get('error')))
+
+
+def _when(run: Dict[str, Any]) -> str:
+    try:
+        moment = datetime.fromisoformat(run['started'])
+    except (KeyError, ValueError):
+        moment = datetime.now(timezone.utc)
+    return f"{moment.day} {moment:%b %Y, %H:%M} UTC"
+
+
+def _human_lines(run: Dict[str, Any]) -> List[str]:
+    r = run['results']
+    lines: List[str] = []
+
+    def good(text):
+        lines.append(f'✓ {text}')
+
+    def bad(text):
+        lines.append(f'✗ {text}')
+
+    def info(text):
+        lines.append(f'• {text}')
 
     internet = r.get('internet') or {}
-    line(internet.get('ok'), 'Internet without the proxy' + (
-        f" (you are in {internet['country']})" if internet.get('country') else
-        '' if internet.get('ok') else f": {internet.get('error')}"))
-    dns = r.get('gateway_dns')
-    if dns:
-        line(dns['ok'], f'Proxy server address {GATEWAY_HOST}' + ('' if dns['ok'] else ': not found'))
-    for p, port in (r.get('ports') or {}).items():
-        number = PROTOCOL_PORTS.get(p, run['proxy'].port)
-        line(port['open'], f'Port {number} ({p}): ' + (f"open, {port.get('ms', '?')} ms" if port['open'] else port.get('error', 'closed')))
+    if internet.get('error') == 'tls_verify':
+        bad("Python on this computer can't check website certificates")
+    elif internet.get('ok'):
+        good('Internet works')
+    else:
+        bad('No internet connection')
+        return lines
+
+    dns = r.get('gateway_dns') or {}
+    if not dns.get('ok'):
+        if dns:
+            bad(f"This computer can't find the proxy server {GATEWAY_HOST}")
+        return lines
+    ports = r.get('ports') or {}
+    number = lambda p: PROTOCOL_PORTS.get(p, run['proxy'].port)  # noqa: E731
+    closed = [number(p) for p, port in ports.items() if not port.get('open')]
+    if not closed:
+        good('The proxy server is reachable, all three ports are open'
+             if len(ports) == 3 else 'The proxy server is reachable')
+    else:
+        bad(f'{_ports_phrase(closed)}: closed on this network')
+
+    groups: Dict[str, List[int]] = {}
+    working: List[int] = []
     for p, result in (r.get('probes') or {}).items():
-        if result['ok']:
-            text = f"connected in {result['ms'].get('total', '?')} ms"
-        elif result.get('status'):
-            text = f"gateway answered {result['status']}"
-        else:
-            text = {'silent': 'connected, but no answer', 'rejected': 'gateway refused the login',
-                    'refused': 'port closed', 'tcp_timeout': 'port does not answer'}.get(
-                result.get('error'), str(result.get('error')))
-        line(result['ok'], f'Proxy over {p}: {text}')
+        if result.get('ok'):
+            working.append(number(p))
+        elif number(p) not in closed:
+            groups.setdefault(_probe_words(result), []).append(number(p))
+    if working and groups:
+        good(f'{_ports_phrase(working)}: the proxy works')
+    for words, group in groups.items():
+        bad(f'{_ports_phrase(group)}: {words}')
+
     exit_info = r.get('exit')
     if exit_info:
-        where = ', '.join(str(x) for x in [exit_info.get('country'), exit_info.get('region'),
-                                           exit_info.get('city')] if x)
-        asn = f", AS{exit_info['asn']} {exit_info.get('org') or ''}".rstrip() if exit_info.get('asn') else ''
-        line(None, f"Exit IP {exit_info['ip']}: {where}{asn}")
+        where = ', '.join(str(x) for x in [exit_info.get('country'), exit_info.get('city')] if x)
+        good(f"Exit IP {exit_info['ip']}: {where}")
+    elif working and internet.get('echo') is False:
+        info("Exit IP not checked: our IP check service didn't answer")
+
     sticky = r.get('sticky')
     if sticky:
         ips = sticky['ips']
-        line(len(set(ips)) == 1, f"Sticky session: {' -> '.join(ips)}")
-    if r.get('latency'):
-        line(None, 'Response time: ' + ', '.join(f'{p} {ms} ms' for p, ms in r['latency'].items()))
+        if len(set(ips)) == 1:
+            good('The sticky session kept the same IP')
+        else:
+            bad('The sticky session changed the IP: ' + ' → '.join(ips))
+
     site = r.get('site')
     if site:
-        d, v = site['direct'], site['proxy']
-        line(not v.get('blocked') and v.get('ok'),
-             f"Website {site['url']}: directly {d.get('status') or d.get('error')}, "
-             f"through the proxy {v.get('status') or v.get('error')}" + (' (blocked)' if v.get('blocked') else ''))
+        host = urlsplit(site['url']).hostname or site['url']
+        direct, via = site['direct'], site['proxy']
+        if via.get('ok') and not via.get('blocked'):
+            good(f'{host} opens directly and through the proxy')
+        elif via.get('blocked') and direct.get('ok'):
+            bad(f'{host} opens directly, but blocks the proxy')
+        elif not direct.get('ok'):
+            bad(f"{host} doesn't open, even without the proxy")
+        else:
+            bad(f"{host} doesn't open through the proxy")
+
+    latency = (r.get('latency') or {}).get(run['proxy'].protocol)
+    if latency:
+        text = f'Response time: about {latency / 1000:.1f} seconds'
+        (bad if latency > SLOW_MS else good)(text)
+
     api = r.get('api')
     if api:
         if api.get('error'):
-            line(False, f"FloppyData API: {api['error']}")
+            bad(f"FloppyData account: {api['error']}")
         else:
             gb = (api.get('balance_bytes') or 0) / 1e9
-            line(gb > 0, f'Rotating traffic left: {gb:.2f} GB')
+            (good if gb > 0 else bad)(f'Account: {gb:.1f} GB of traffic left')
             check = api.get('check') or {}
-            line(check.get('ok'), 'Check from our side: ' + (
-                f"works, exit {check.get('ip')} {check.get('country')}" if check.get('ok') else 'failed'))
-            recent = api.get('recent')
-            if recent is not None:
-                line(None, f"Recent requests on the account: {recent['count']}" + (
-                    f", last {recent['last']}" if recent.get('last') else ''))
+            if check.get('ok'):
+                good(f"Check from FloppyData servers: works, exit {check.get('country') or '?'}")
+            elif check:
+                bad('Check from FloppyData servers: fails too')
     if r.get('budget_stop'):
-        line(False, 'Stopped early: the 1 MB traffic limit was reached')
+        bad('Stopped early: reached the 1 MB traffic limit')
+    return lines
+
+
+def _technical_lines(run: Dict[str, Any]) -> List[str]:
+    r = run['results']
+    number = lambda p: PROTOCOL_PORTS.get(p, run['proxy'].port)  # noqa: E731
+    lines = [
+        f"Check ID: {run['run_id']}",
+        f"Verdict: {run['verdict']['id']}",
+        f'Script {VERSION} · Python {platform.python_version()} · {platform.system()} {platform.release()}',
+    ]
+    internet = r.get('internet') or {}
+    lines.append(f"Internet: {'ok' if internet.get('ok') else 'fail'}"
+                 + (f", echo {'ok' if internet.get('echo') else 'down'}" if 'echo' in internet else '')
+                 + (f", customer in {internet['country']}" if internet.get('country') else '')
+                 + (f", error {internet['error']}" if internet.get('error') else ''))
+    ports = r.get('ports') or {}
+    if ports:
+        lines.append('Ports: ' + ' · '.join(
+            f"{number(p)} " + (f"open {port.get('ms', '?')} ms" if port.get('open') else port.get('error', 'closed'))
+            for p, port in ports.items()))
+    for p, result in (r.get('probes') or {}).items():
+        lines.append(f'{p}/{number(p)}: {_probe_code(result)}')
+    exit_info = r.get('exit')
+    if exit_info:
+        lines.append('Exit: ' + ', '.join(str(exit_info[k]) for k in ('ip', 'country', 'region', 'city')
+                                           if exit_info.get(k))
+                     + (f", AS{exit_info['asn']} {exit_info.get('org') or ''}".rstrip() if exit_info.get('asn') else ''))
+    if r.get('sticky'):
+        lines.append('Sticky: ' + ' → '.join(r['sticky']['ips']))
+    if r.get('latency'):
+        lines.append('Latency: ' + ' · '.join(f'{p} {ms} ms' for p, ms in r['latency'].items()))
+    site = r.get('site')
+    if site:
+        d, v = site['direct'], site['proxy']
+        lines.append(f"Site {site['url']}: direct {d.get('status') or d.get('error')}, "
+                     f"proxy {v.get('status') or v.get('error')}" + (' (blocked)' if v.get('blocked') else ''))
+    api = r.get('api')
+    if api:
+        recent = api.get('recent') or {}
+        lines.append(f"API: balance {api.get('balance_bytes')} B, check {api.get('check')}, "
+                     f"recent {recent.get('count')} (last {recent.get('last')})"
+                     + (f", error {api['error']}" if api.get('error') else ''))
+    lines.append(f"Proxy traffic used: {round(run.get('traffic_bytes', 0) / 1000)} KB")
     return lines
 
 
 def render_report(run: Dict[str, Any]) -> str:
+    """The report the customer sends to support: plain words first, the
+    details support needs below."""
     verdict = run['verdict']
     out = [
-        f"FloppyData proxy check (run {run['run_id']})",
-        f"Proxy: {format_proxy(run['proxy'])}",
+        "FloppyData proxy check on the customer's computer",
+        _when(run),
         '',
-        f"VERDICT: {verdict['title']}",
+        f"Result: {verdict['title']}",
         f"What to do: {verdict['fix']}",
     ]
     if verdict.get('fixed'):
         out.append(f"Fixed string: {verdict['fixed']} (put your password in place of {HIDDEN})")
     for note in verdict.get('notes') or []:
         out.append(f'Note: {note}')
-    out += ['', 'Steps:'] + _step_lines(run)
-    out.append(f"Proxy traffic used: {round(run.get('traffic_bytes', 0) / 1000)} KB")
-    out += [
-        '',
-        '--- Report for FloppyData support (copy everything below) ---',
-        f"Run: {run['run_id']} at {run.get('started', '')}",
-        f'Script: {VERSION}, Python {platform.python_version()}, {platform.system()} {platform.release()}',
-        f"Proxy: {format_proxy(run['proxy'])}",
-        f"Verdict: {verdict['id']} - {verdict['title']}",
-    ] + _step_lines(run)
+    out += ['', 'What we checked:'] + _human_lines(run)
+    out += ['', f"Proxy: {format_proxy(run['proxy'])}", '', '— Technical details for support —']
+    out += _technical_lines(run)
     return _mask('\n'.join(out), run)
 
 
